@@ -1501,7 +1501,7 @@ body.owner-mode .player-only{display:none!important}
 <!-- MODALS -->
 <div class="modal-bg" id="aAddModal"><div class="modal"><h3>Add Court (Admin)</h3>
   <div class="fg"><label>Name</label><input type="text" id="aaN"/></div>
-  <div class="fg"><label>Sport</label><select id="aaS"><option>Tennis</option><option>Basketball</option><option>Badminton</option><option>Pickleball</option><option>Football</option><option>Volleyball</option><option>Cricket</option></select>></div>
+  <div class="fg"><label>Sport</label><select id="aaS"><option>Tennis</option><option>Basketball</option><option>Badminton</option><option>Pickleball</option><option>Football</option><option>Volleyball</option><option>Cricket</option></select></div>
   <div class="fg"><label>Surface</label><input type="text" id="aaSurf"/></div>
   <div class="fg"><label>Price/hr ($)</label><input type="number" id="aaP"/></div>
   <div class="modal-btns"><button class="btn btn-g" onclick="closeModal('aAddModal')">Cancel</button><button class="btn btn-p" onclick="addCourt(false)">Add</button></div>
@@ -1509,7 +1509,7 @@ body.owner-mode .player-only{display:none!important}
 
 <div class="modal-bg" id="oAddModal"><div class="modal"><h3>Add Court</h3>
   <div class="fg"><label>Name</label><input type="text" id="oaN"/></div>
-  <div class="fg"><label>Sport</label><select id="oaS"><option>Tennis</option><option>Basketball</option><option>Badminton</option><option>Pickleball</option><option>Football</option><option>Volleyball</option><option>Cricket</option></select>
+  <div class="fg"><label>Sport</label><select id="oaS"><option>Tennis</option><option>Basketball</option><option>Badminton</option><option>Pickleball</option><option>Football</option><option>Volleyball</option><option>Cricket</option></select></div>
   <div class="fg"><label>Surface</label><input type="text" id="oaSurf"/></div>
   <div class="fg"><label>Price/hr ($)</label><input type="number" id="oaP"/></div>
   <div class="fg"><label>Court Photos (up to 4)</label>
@@ -2995,7 +2995,7 @@ const finalTotal=Math.max(0,total-creditApplied);
   let stripePaymentId=null;
   if(hasStripe&&finalTotal>0){
     try{
-      const piRes=await fetch(`${EDGE_URL}?action=create-payment-intent`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${SUPABASE_ANON}`},body:JSON.stringify({amount:total,booking_meta:{court_name:bCourt.name,booking_date:bDate,time_slot:bTime,player_email:email}})});
+      const piRes=await fetch(`${EDGE_URL}?action=create-payment-intent`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${SUPABASE_ANON}`},body:amount:finalTotalbooking_meta:{court_name:bCourt.name,booking_date:bDate,time_slot:bTime,player_email:email}})});
       const{client_secret}=await piRes.json();
       const{paymentIntent,error}=await stripeInst.confirmCardPayment(client_secret,{payment_method:{card:cardEl,billing_details:{name:`${first} ${document.getElementById('cLast')?.value.trim()}`,email}}});
       if(error){toast(error.message,'err');payBtn.disabled=false;payBtn.textContent=`Pay $${finalTotal.toFixed(2)} →`;return}
@@ -3636,6 +3636,14 @@ async function confirmMarkPaid(){
   const{data:mine}=await sb.from('courts').select('id').eq('owner_id',CU.id);
   renderOwnerBk((mine||[]).map(c=>c.id));
   if(document.getElementById('ot-today')?.classList.contains('active'))loadToday();
+}
+async function populateOwnerSelects(){
+  const{data:courts}=await sb.from('courts').select('id,name,sport').eq('owner_id',CU.id);
+  ['availCourtSel','recurCourtSel'].forEach(id=>{
+    const sel=document.getElementById(id);if(!sel)return;
+    sel.innerHTML='<option value="">-- Select court --</option>';
+    (courts||[]).forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=`${c.name} — ${c.sport}`;sel.appendChild(o)});
+  });
 }
 async function populatePeakCourtSelect(){
   const{data:courts}=await sb.from('courts').select('id,name,sport').eq('owner_id',CU.id);
