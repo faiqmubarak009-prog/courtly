@@ -3636,7 +3636,6 @@ async function confirmMarkPaid(){
   const{data:mine}=await sb.from('courts').select('id').eq('owner_id',CU.id);
   renderOwnerBk((mine||[]).map(c=>c.id));
   if(document.getElementById('ot-today')?.classList.contains('active'))loadToday();
-}
 async function populateOwnerSelects(){
   const{data:courts}=await sb.from('courts').select('id,name,sport').eq('owner_id',CU.id);
   ['availCourtSel','recurCourtSel'].forEach(id=>{
