@@ -2995,7 +2995,7 @@ const finalTotal=Math.max(0,total-creditApplied);
   let stripePaymentId=null;
   if(hasStripe&&finalTotal>0){
     try{
-      const piRes=await fetch(`${EDGE_URL}?action=create-payment-intent`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${SUPABASE_ANON}`},body:amount:finalTotalbooking_meta:{court_name:bCourt.name,booking_date:bDate,time_slot:bTime,player_email:email}})});
+      const piRes=await fetch(`${EDGE_URL}?action=create-payment-intent`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${SUPABASE_ANON}`},body:JSON.stringify({amount:finalTotal,booking_meta:{court_name:bCourt.name,booking_date:bDate,time_slot:bTime,player_email:email}})});
       const{client_secret}=await piRes.json();
       const{paymentIntent,error}=await stripeInst.confirmCardPayment(client_secret,{payment_method:{card:cardEl,billing_details:{name:`${first} ${document.getElementById('cLast')?.value.trim()}`,email}}});
       if(error){toast(error.message,'err');payBtn.disabled=false;payBtn.textContent=`Pay $${finalTotal.toFixed(2)} →`;return}
@@ -3636,6 +3636,7 @@ async function confirmMarkPaid(){
   const{data:mine}=await sb.from('courts').select('id').eq('owner_id',CU.id);
   renderOwnerBk((mine||[]).map(c=>c.id));
   if(document.getElementById('ot-today')?.classList.contains('active'))loadToday();
+  }
 async function populateOwnerSelects(){
   const{data:courts}=await sb.from('courts').select('id,name,sport').eq('owner_id',CU.id);
   ['availCourtSel','recurCourtSel'].forEach(id=>{
