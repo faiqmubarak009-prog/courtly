@@ -3694,6 +3694,7 @@ let analyticsData=null;
 let dashboardData=null;
 
 const DEMO_DATA={
+  demoOccupancy:58,
   bookings:[
     {id:'BK001',court_id:1,court_name:'Court 1',sport:'Tennis',player_email:'john@email.com',booking_date:'2026-08-01',time_slot:'9:00 AM',court_fee:50,platform_fee:5,total:55,status:'confirmed',paid:true,created_at:'2026-08-01T09:00:00'},
     {id:'BK002',court_id:1,court_name:'Court 1',sport:'Tennis',player_email:'sarah@email.com',booking_date:'2026-08-01',time_slot:'11:00 AM',court_fee:50,platform_fee:5,total:55,status:'confirmed',paid:true,created_at:'2026-08-01T11:00:00'},
@@ -3753,11 +3754,12 @@ async function fetchAnalyticsData(fromId,toId){
   const{data:courts}=await sb.from('courts').select('*').eq('owner_id',CU.id);
   const courtIds=(courts||[]).map(c=>c.id);
   if(!courtIds.length)return{bookings:[],courts:[],reviews:[]};
-  const[{data:bookings},{data:reviews}]=await Promise.all([
+const[{data:bookings},{data:reviews},{data:hours}]=await Promise.all([
     sb.from('bookings').select('*').in('court_id',courtIds).gte('booking_date',from).lte('booking_date',to),
     sb.from('reviews').select('*').in('court_id',courtIds).gte('created_at',from).lte('created_at',to),
+    sb.from('venue_hours').select('*').eq('owner_id',CU.id),
   ]);
-  return{bookings:bookings||[],courts:courts||[],reviews:reviews||[]};
+  return{bookings:bookings||[],courts:courts||[],reviews:reviews||[],hours:hours||[],range:{from,to}};
 }
 
 async function loadAnalytics(){
@@ -3789,22 +3791,62 @@ async function loadDashboard(){
   renderBenchmark(data,'dashBenchmark');
 }
 
+// ---- shared calculations: dashboard, portal and (later) weekly report all use these ----
+function todayISO(){return new Date().toLocaleDateString('en-CA')}
+function monthStartISO(){const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1).toLocaleDateString('en-CA')}
+
+function summariseBookings(bks){
+  const confirmed=(bks||[]).filter(b=>b.status==='confirmed');
+  const paid=confirmed.filter(b=>b.paid);
+  const unpaid=confirmed.filter(b=>!b.paid);
+  const sum=a=>a.reduce((s,b)=>s+Number(b.court_fee||0),0);
+  return{confirmed,paid,unpaid,revenue:sum(paid),outstanding:sum(unpaid)};
+}
+
+// Occupancy = booked court-hours / open court-hours across the date range
+function calcOccupancy(data){
+  if(typeof data.demoOccupancy==='number')return{pct:data.demoOccupancy,booked:0,available:0};
+  const courts=data.courts||[];
+  const bks=data.bookings||[];
+  const days=bks.map(b=>String(b.booking_date).slice(0,10)).filter(Boolean).sort();
+  const from=data.range?.from||days[0];
+  const to=data.range?.to||days[days.length-1];
+  if(!courts.length||!from||!to||from>to)return{pct:0,booked:0,available:0};
+  const t2m=s=>{const p=String(s||'').split(':').map(Number);return(p[0]||0)*60+(p[1]||0)};
+  const openHrs=[0,1,2,3,4,5,6].map(i=>{
+    const h=(data.hours||[]).find(x=>x.day_of_week===i);
+    if(!h)return 15; // no hours saved: assume 7am-10pm, same as the timetable
+    return h.is_open?Math.max(0,(t2m(h.open_until)-t2m(h.open_from))/60):0;
+  });
+  let available=0;
+  const end=new Date(to+'T00:00:00');
+  for(let d=new Date(from+'T00:00:00');d<=end;d.setDate(d.getDate()+1)){
+    available+=openHrs[d.getDay()]*courts.length;
+  }
+  let booked=0;
+  bks.forEach(b=>{
+    if(b.status!=='confirmed')return;
+    const day=String(b.booking_date).slice(0,10);
+    if(day<from||day>to)return;
+    booked+=expandSlots(b.time_slot).length*0.5;
+  });
+  return{pct:available>0?Math.min(100,Math.round(booked/available*100)):0,booked,available};
+}
+
 function renderAnalyticsSummary(data,elId){
   const el=document.getElementById(elId);if(!el)return;
-  const confirmed=data.bookings.filter(b=>b.status==='confirmed'&&b.paid);
-  const revenue=confirmed.reduce((s,b)=>s+Number(b.court_fee||0),0);
-  const cancelled=data.bookings.filter(b=>b.status==='cancelled').length;
-  const totalSlots=data.courts.length*SLOTS.length*30;
-  const bookedSlots=confirmed.length;
-  const occupancy=totalSlots>0?Math.round((bookedSlots/totalSlots)*100):0;
-  const avgPerBk=confirmed.length?revenue/confirmed.length:0;
-  const uniquePlayers=new Set(confirmed.map(b=>b.player_email)).size;
+  const s=summariseBookings(data.bookings);
+  const occ=calcOccupancy(data).pct;
+  const avgPerBk=s.paid.length?s.revenue/s.paid.length:0;
+  const uniquePlayers=new Set(s.confirmed.map(b=>b.player_email).filter(Boolean)).size;
+  el.style.gridTemplateColumns='repeat(auto-fit,minmax(150px,1fr))';
   el.innerHTML=`
-    <div class="stat-card"><span class="stat-num" style="font-size:1.6rem">$${revenue.toFixed(0)}</span><span class="stat-lbl">Total Revenue</span></div>
-    <div class="stat-card"><span class="stat-num" style="font-size:1.6rem">${confirmed.length}</span><span class="stat-lbl">Confirmed Bookings</span></div>
-    <div class="stat-card"><span class="stat-num" style="font-size:1.6rem">${occupancy}%</span><span class="stat-lbl">Occupancy Rate</span></div>
-    <div class="stat-card"><span class="stat-num" style="font-size:1.6rem">$${avgPerBk.toFixed(0)}</span><span class="stat-lbl">Avg per Booking</span></div>
-    <div class="stat-card"><span class="stat-num" style="font-size:1.6rem">${uniquePlayers}</span><span class="stat-lbl">Unique Players</span></div>`;
+    <div class="stat-card"><span class="stat-num" style="font-size:1.6rem">$${s.revenue.toFixed(0)}</span><span class="stat-lbl">Revenue collected</span></div>
+    <div class="stat-card"><span class="stat-num" style="font-size:1.6rem;color:var(--gold)">$${s.outstanding.toFixed(0)}</span><span class="stat-lbl">Outstanding (unpaid)</span></div>
+    <div class="stat-card"><span class="stat-num" style="font-size:1.6rem">${s.confirmed.length}</span><span class="stat-lbl">Confirmed bookings</span></div>
+    <div class="stat-card"><span class="stat-num" style="font-size:1.6rem">${occ}%</span><span class="stat-lbl">Occupancy</span></div>
+    <div class="stat-card"><span class="stat-num" style="font-size:1.6rem">$${avgPerBk.toFixed(0)}</span><span class="stat-lbl">Avg per paid booking</span></div>
+    <div class="stat-card"><span class="stat-num" style="font-size:1.6rem">${uniquePlayers}</span><span class="stat-lbl">Unique players</span></div>`;
 }
 
 function renderRevenueChart(mode,btn){
@@ -3848,14 +3890,17 @@ function _renderBarChart(data,mode,elId){
 
 function renderCourtPerformance(data,elId){
   const el=document.getElementById(elId);if(!el)return;
-  const confirmed=data.bookings.filter(b=>b.status==='confirmed'&&b.paid);
+  const confirmed=data.bookings.filter(b=>b.status==='confirmed');
   const courtStats={};
   data.courts.forEach(c=>{courtStats[c.id]={name:c.name,sport:c.sport,revenue:0,bookings:0,price:c.price_per_hour}});
   confirmed.forEach(b=>{
-    if(courtStats[b.court_id]){courtStats[b.court_id].revenue+=Number(b.court_fee||0);courtStats[b.court_id].bookings++;}
+    const cs=courtStats[b.court_id];if(!cs)return;
+    cs.bookings++;
+    if(b.paid)cs.revenue+=Number(b.court_fee||0);
   });
   const maxRev=Math.max(...Object.values(courtStats).map(c=>c.revenue),1);
-  el.innerHTML=Object.values(courtStats).map(c=>`
+  el.innerHTML=...unchanged...
+}
     <div class="perf-row">
       <div style="min-width:120px;font-size:.82rem">
         <div style="font-weight:500">${c.name}</div>
@@ -3932,6 +3977,8 @@ function renderPricingSuggestions(data,elId){
 }
 
 function renderPlayerInsights(data,elId){
+  const confirmed=data.bookings.filter(b=>b.status==='confirmed');
+  const emails=confirmed.map(b=>b.player_email).filter(Boolean);
   const el=document.getElementById(elId);if(!el)return;
   const confirmed=data.bookings.filter(b=>b.status==='confirmed'&&b.paid);
   const emails=confirmed.map(b=>b.player_email);
@@ -3974,8 +4021,7 @@ function renderRatingsTrend(data,elId){
 
 function renderBenchmark(data,elId){
   const el=document.getElementById(elId);if(!el)return;
-  const confirmed=data.bookings.filter(b=>b.status==='confirmed'&&b.paid);
-  const myOccupancy=data.courts.length?Math.round((confirmed.length/(data.courts.length*SLOTS.length*30))*100):0;
+const myOccupancy=calcOccupancy(data).pct;
   const myAvgRating=data.reviews?.length?(data.reviews.reduce((s,r)=>s+r.stars,0)/data.reviews.length).toFixed(1):0;
   // Platform averages (static benchmarks — will update as real data grows)
   const platformOccupancy=54;
