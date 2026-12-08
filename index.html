@@ -1213,8 +1213,8 @@ body.owner-mode .player-only{display:none!important}
     <div id="ownerBody" style="display:none">
       <div class="stats-row">
         <div class="stat-card"><span class="stat-num" id="oS1">0</span><span class="stat-lbl">My Courts</span></div>
-        <div class="stat-card"><span class="stat-num" id="oS2">0</span><span class="stat-lbl">Bookings</span></div>
-        <div class="stat-card"><span class="stat-num" id="oS3">$0</span><span class="stat-lbl">Revenue (after fee)</span></div>
+        <div class="stat-card"><span class="stat-num" id="oS2">0</span><span class="stat-lbl">Bookings (this month)</span></div>
+        <div class="stat-card"><span class="stat-num" id="oS3">$0</span><span class="stat-lbl">Revenue collected (this month)</span></div>
         <div class="stat-card"><span class="stat-num" id="oS4">—</span><span class="stat-lbl">Avg Rating</span></div>
       </div>
       <div class="chart-wrap">
@@ -1758,10 +1758,10 @@ document.addEventListener('DOMContentLoaded',async()=>{
   updateNav();
   await initHome();
   // Set date mins
-  const t=new Date().toISOString().split('T')[0];
+  const t=todayISO();
   ['bkDate','availDate','hsDate'].forEach(id=>{const el=document.getElementById(id);if(el){el.min=t;el.value=t}});
 const firstOfMonth=new Date();firstOfMonth.setDate(1);
-const fomStr=firstOfMonth.toISOString().split('T')[0];
+const fomStr=monthStartISO();
 ['analyticsFrom','dashFrom'].forEach(id=>{const el=document.getElementById(id);if(el)el.value=fomStr});
 ['analyticsTo','dashTo'].forEach(id=>{const el=document.getElementById(id);if(el)el.value=t});
 const finderDate=document.getElementById('finderDate');
@@ -3512,13 +3512,14 @@ async function initOwner(){
   const{data:myCourts}=await sb.from('courts').select('id').eq('owner_id',CU.id);
   const courtIds=(myCourts||[]).map(c=>c.id);
   const[{data:bks},{data:rvs}]=await Promise.all([
-    sb.from('bookings').select('court_fee,platform_fee,paid,source').in('court_id',courtIds),
+    sb.from('bookings').select('court_fee,paid,status,booking_date').in('court_id',courtIds).gte('booking_date',monthStartISO()).lte('booking_date',todayISO()),
     sb.from('reviews').select('stars').in('court_id',courtIds),
   ]);
-  const rev=(bks||[]).filter(b=>b.paid&&b.source==='online').reduce((s,b)=>s+Number(b.court_fee||0),0);
+  const sm=summariseBookings(bks);
+  const rev=sm.revenue;
   const avgR=rvs?.length?(rvs.reduce((s,r)=>s+r.stars,0)/rvs.length).toFixed(1):'—';
   const s1=document.getElementById('oS1');if(s1)s1.textContent=courtIds.length;
-  const s2=document.getElementById('oS2');if(s2)s2.textContent=bks?.length||0;
+  const s2=document.getElementById('oS2');if(s2)s2.textContent=sm.confirmed.length;
   const s3=document.getElementById('oS3');if(s3)s3.textContent='$'+rev.toFixed(0);
   const s4=document.getElementById('oS4');if(s4)s4.textContent=avgR;
   renderChart('week',document.getElementById('ctW'));
