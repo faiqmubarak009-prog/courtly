@@ -3899,7 +3899,7 @@ function renderCourtPerformance(data,elId){
     if(b.paid)cs.revenue+=Number(b.court_fee||0);
   });
   const maxRev=Math.max(...Object.values(courtStats).map(c=>c.revenue),1);
-  el.innerHTML=...unchanged...
+  el.innerHTML=Object.values(courtStats).map(c=>`
     <div class="perf-row">
       <div style="min-width:120px;font-size:.82rem">
         <div style="font-weight:500">${c.name}</div>
