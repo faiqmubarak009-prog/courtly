@@ -3976,11 +3976,9 @@ function renderPricingSuggestions(data,elId){
 }
 
 function renderPlayerInsights(data,elId){
+  const el=document.getElementById(elId);if(!el)return;
   const confirmed=data.bookings.filter(b=>b.status==='confirmed');
   const emails=confirmed.map(b=>b.player_email).filter(Boolean);
-  const el=document.getElementById(elId);if(!el)return;
-  const confirmed=data.bookings.filter(b=>b.status==='confirmed'&&b.paid);
-  const emails=confirmed.map(b=>b.player_email);
   const uniqueEmails=new Set(emails);
   const repeatPlayers=[...uniqueEmails].filter(e=>emails.filter(x=>x===e).length>1).length;
   const repeatRate=uniqueEmails.size?Math.round((repeatPlayers/uniqueEmails.size)*100):0;
