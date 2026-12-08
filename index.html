@@ -485,7 +485,7 @@ body.owner-mode .player-only{display:none!important}
 .rating-bar-inner{height:100%;background:var(--gold);border-radius:4px}
 </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 </head>
 <body>
@@ -3142,7 +3142,14 @@ async function showCheckinQR(id){
   const{data:bk}=await sb.from('bookings').select('id,court_name,booking_date,time_slot').eq('id',id).single();
   if(!bk){toast('Booking not found','err');return}
   const box=document.getElementById('qrBox');
-  if(box){box.innerHTML='';new QRCode(box,{text:bk.id,width:200,height:200})}
+    if(box){
+    const qr=qrcode(0,'M');
+    qr.addData(bk.id);
+    qr.make();
+    box.innerHTML=qr.createSvgTag({cellSize:6,margin:4,scalable:true});
+    const svg=box.querySelector('svg');
+    if(svg){svg.style.width='220px';svg.style.height='220px';svg.style.background='#fff'}
+  }
   const info=document.getElementById('qrBookingInfo');
   if(info)info.textContent=`${bk.court_name} · ${fmtDate(bk.booking_date)} · ${bk.time_slot}`;
   openModal('qrModal');
