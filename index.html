@@ -3006,10 +3006,9 @@ const finalTotal=Math.max(0,total-creditApplied);
   const{error}=await sb.from('bookings').insert(booking);
   payBtn.disabled=false;payBtn.textContent=`Pay $${finalTotal.toFixed(2)} →`;
   if(error){toast('Booking failed. Please try again.','err');return}
-    if(creditApplied>0&&CU){
-    const remaining=Math.max(0,Math.round(((CU.booking_credit||0)-creditApplied)*100)/100);
-    await sb.from('profiles').update({booking_credit:remaining}).eq('id',CU.id);
-    CU.booking_credit=remaining;
+  if(creditApplied>0&&CU){
+    const{data:left}=await sb.rpc('redeem_booking_credit',{p_amount:creditApplied});
+    if(left!==null&&left!==undefined)CU.booking_credit=Number(left);
   }
   if(bCourt.owner_id){
   const{data:ownerProf}=await sb.from('profiles')
